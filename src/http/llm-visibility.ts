@@ -73,11 +73,6 @@ const STATIC_EXTENSIONS = /\.(css|js|svg|png|jpe?g|webp|ico|txt|xml|woff2?|map|j
 export async function serveSite(request: Request, env: Env): Promise<Response> {
   const path = new URL(request.url).pathname;
 
-  // Static assets and machine files — straight pass-through
-  if (path.startsWith("/_astro/") || path.includes("/icons/") || STATIC_EXTENSIONS.test(path)) {
-    return env.ASSETS.fetch(request);
-  }
-
   // .well-known — machine-readable endpoints. api-catalog needs an explicit
   // linkset Content-Type because it has no file extension.
   if (path.startsWith("/.well-known/")) {
@@ -85,7 +80,20 @@ export async function serveSite(request: Request, env: Env): Promise<Response> {
     if (path === "/.well-known/api-catalog" && res.ok) {
       return withHeaders(res, { "Content-Type": "application/linkset+json; charset=utf-8" });
     }
+    if (path === "/.well-known/ai-catalog.json" && res.ok) {
+      return withHeaders(res, {
+        "Content-Type": "application/ai-catalog+json",
+        "Cache-Control": "public, max-age=3600",
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Expose-Headers": "ETag",
+      });
+    }
     return res;
+  }
+
+  // Static assets and machine files — straight pass-through
+  if (path.startsWith("/_astro/") || path.includes("/icons/") || STATIC_EXTENSIONS.test(path)) {
+    return env.ASSETS.fetch(request);
   }
 
   // Direct .md twin requests

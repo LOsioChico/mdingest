@@ -111,6 +111,29 @@ describe("routing edge cases", () => {
   });
 });
 
+describe("MCP server card", () => {
+  it("serves the canonical card with HTTP metadata and no rate limit", async () => {
+    const env = makeEnv({ limited: true });
+    const res = await worker.fetch(new Request("http://x/v1/mcp/server-card"), env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toBe("application/mcp-server-card+json");
+    expect(res.headers.get("Cache-Control")).toBe("public, max-age=3600");
+    expect(res.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    expect(
+      (env.RATE_LIMITER as { limit: ReturnType<typeof vi.fn> }).limit,
+    ).not.toHaveBeenCalled();
+  });
+
+  it("answers CORS preflight", async () => {
+    const res = await worker.fetch(
+      new Request("http://x/v1/mcp/server-card", { method: "OPTIONS" }),
+      makeEnv(),
+    );
+    expect(res.status).toBe(204);
+    expect(res.headers.get("Access-Control-Allow-Methods")).toBe("GET");
+  });
+});
+
 describe("rate limiting", () => {
   it("429 RATE_LIMITED when the binding rejects", async () => {
     const res = await worker.fetch(
@@ -137,6 +160,15 @@ describe("rate limiting", () => {
 });
 
 describe("static site passthrough", () => {
+  it("serves the AI catalog with its media type", async () => {
+    const res = await worker.fetch(
+      new Request("http://x/.well-known/ai-catalog.json"),
+      makeEnv(),
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toBe("application/ai-catalog+json");
+  });
+
   it("serves assets for non-API paths", async () => {
     const res = await worker.fetch(
       new Request("http://x/favicon.svg"),

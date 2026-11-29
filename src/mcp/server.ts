@@ -10,7 +10,7 @@ import { registerTools } from "./tools.ts";
  * - HTTP:  `ALL /v1/mcp` on the deployed Worker (src/mcp/http.ts, stateless)
  */
 export function createMcpServer(): McpServer {
-  const server = new McpServer({ name: "mdingest", version: "0.0.1" });
+  const server = new McpServer({ name: "dev.luisosio/mdingest", version: "0.0.1" });
   registerTools(server);
   return server;
 }

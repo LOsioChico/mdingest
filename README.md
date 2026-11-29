@@ -173,7 +173,7 @@ src/
   mcp/              MCP server: server.ts (createMcpServer), stdio.ts, http.ts (stateless transport), tools.ts (ingest_article, list_providers)
   ingest.ts         Shared router: service registry + ingest(url) — used by API, CLI, MCP
   cli.ts            CLI entry: citty binary, `mdingest <url>` + `mdingest mcp` subcommand
-  worker.ts         Cloudflare Worker — routes /v1/* to the API, everything else to ASSETS
+  worker.ts         Cloudflare Worker — routes /v1/* to the API, except the Server Card; everything else to ASSETS
 
 shared/
   providers.ts      Single source of truth: MEDIUM_DOMAINS, PROVIDERS, detectProvider(), error codes
@@ -193,7 +193,7 @@ web/                 Astro static site (React islands)
     .well-known/
       ai-catalog.json          AI Catalog — domain-level agent discovery
       api-catalog              RFC 9727 API Catalog (linkset+json)
-      mcp/server-card.json     MCP Server Card — pre-connection MCP client metadata
+      mcp/server-card.json     Legacy mirror of the MCP Server Card (canonical: /v1/mcp/server-card)
 ```
 
 Four entry points share the same ingestion logic via `src/ingest.ts`:
@@ -209,7 +209,7 @@ Each provider implements a `Provider` interface (`matches`, `convert`). Adding a
 
 URL detection is centralized in `shared/providers.ts` — `detectProvider(url)` is the single source of truth used by both the frontend (auto-detect) and all 3 backend DTOs (`isValid*Url` delegate to it).
 
-Errors return `{ code, message, details?, traceId }` with namespaced codes (`MEDIUM.INVALID_URL`, `SUBSTACK.PAID_POST`, `VALIDATION.FAILED`, `RATE_LIMITED`, etc.). Full contract in [`AGENTS.md`](AGENTS.md). All endpoints are rate-limited at 30 req/min per IP.
+Errors return `{ code, message, details?, traceId }` with namespaced codes (`MEDIUM.INVALID_URL`, `SUBSTACK.PAID_POST`, `VALIDATION.FAILED`, `RATE_LIMITED`, etc.). Full contract in [`AGENTS.md`](AGENTS.md). API endpoints are rate-limited at 30 req/min per IP.
 
 ## Tech stack
 
@@ -254,9 +254,9 @@ The `verify` script runs `impeccable` to scan the built frontend for UI anti-pat
 | CLI                | Runtime-verified            | `bun run src/cli.ts <url>` → markdown to stdout; `--json` for structured; `--provider` override; `mdingest providers` lists sources                                                                                                 |
 | MCP server (stdio) | Runtime-verified            | `bun run src/cli.ts mcp` → stdio JSON-RPC; `ingest_article` + `list_providers` tools; all 3 providers verified                                                                                                                      |
 | MCP server (HTTP)  | Runtime-verified            | `POST /v1/mcp` → stateless Streamable HTTP transport; same tools; initialize handshake; all providers verified                                                                                                                      |
-| Rate limiting      | Runtime-verified            | Native `[[ratelimits]]` binding — 30 req/min per client IP on `/v1/*`; 31st request returns 429 `{ code: "RATE_LIMITED", details: { retryAfter } }`                                                                                 |
+| Rate limiting      | Runtime-verified            | Native `[[ratelimits]]` binding — 30 req/min per client IP on `/v1/*` API paths; 31st request returns 429 `{ code: "RATE_LIMITED", details: { retryAfter } }`                                                                                 |
 | LLM visibility     | Runtime-verified            | `robots.txt` + `llms.txt` + `llms-full.txt` + `.md` routes for all 3 pages + `Accept: text/markdown` content negotiation + `Link` headers + `Vary: Accept` + sitemap + FAQ on landing page. 6 Evil Martians techniques implemented. |
-| Agent discovery    | Runtime-verified            | `.well-known/mcp/server-card.json` (MCP Server Card) + `.well-known/ai-catalog.json` (AI Catalog) + `.well-known/api-catalog` (RFC 9727 linkset). isitagentready.com: Agent-Readable L3.                                            |
+| Agent discovery    | Runtime-verified            | `/v1/mcp/server-card` (SEP-2127 MCP Server Card) + `.well-known/ai-catalog.json` (AI Catalog) + `.well-known/api-catalog` (RFC 9727 linkset). isitagentready.com: Agent-Readable L3.                                            |
 
 ## Development
 

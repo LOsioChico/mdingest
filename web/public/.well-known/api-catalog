@@ -12,7 +12,7 @@
         { "href": "https://mdingest.knightker.workers.dev/llms.txt", "type": "text/markdown" }
       ],
       "alternate": [
-        { "href": "https://mdingest.knightker.workers.dev/.well-known/mcp/server-card.json", "type": "application/json" }
+        { "href": "https://mdingest.knightker.workers.dev/v1/mcp/server-card", "type": "application/mcp-server-card+json" }
       ],
       "sitemap": [
         { "href": "https://mdingest.knightker.workers.dev/sitemap-index.xml", "type": "application/xml" }

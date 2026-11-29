@@ -1,4 +1,5 @@
 import { handleApi } from "./http/api.ts";
+import { serveServerCard } from "./http/server-card.ts";
 import { serveSite } from "./http/llm-visibility.ts";
 import { IngestError, RateLimitedError } from "./common/errors/ingest-error.ts";
 import { shapeError } from "./common/errors/shape-error.ts";
@@ -32,6 +33,9 @@ export default {
   async fetch(request, env): Promise<Response> {
     try {
       const path = new URL(request.url).pathname;
+      if (path === "/v1/mcp/server-card" || path === "/.well-known/mcp/server-card.json") {
+        return await serveServerCard(request, env);
+      }
       if (path === "/v1" || path.startsWith("/v1/")) {
         await checkRateLimit(request, env);
         return await handleApi(request, path);

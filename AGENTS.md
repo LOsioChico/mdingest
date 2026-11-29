@@ -79,7 +79,7 @@ This enables four entry points sharing the same logic, no duplication:
 
 | Entry point        | File                    | How it works                                                                                                                                                                                          |
 | ------------------ | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| HTTP API           | `src/worker.ts`         | Cloudflare Worker: `/v1/*` → `src/http/api.ts` router → Zod schema → `ingest()` → service. Everything else → `src/http/llm-visibility.ts` → ASSETS binding.                                           |
+| HTTP API           | `src/worker.ts`         | Cloudflare Worker: `/v1/mcp/server-card` → static Server Card; other `/v1/*` → `src/http/api.ts` router → Zod schema → `ingest()` → service. Everything else → `src/http/llm-visibility.ts` → ASSETS binding.                                           |
 | CLI                | `src/cli.ts`            | citty binary: `mdingest <url>` → markdown to stdout, `--json` for `{metadata, markdown}`, `--provider` override. Routes to shared `ingest()` in `src/ingest.ts`. Services log to stderr only.          |
 | MCP server (stdio) | `src/cli.ts mcp`        | `mdingest mcp` subcommand → stdio JSON-RPC (`src/mcp/stdio.ts`). Two tools: `ingest_article` + `list_providers`.                                                                                        |
 | MCP server (HTTP)  | `src/mcp/http.ts`       | `ALL /v1/mcp` → stateless Streamable HTTP transport (`WebStandardStreamableHTTPServerTransport`, `sessionIdGenerator: undefined`, fresh transport per request). Same tools as stdio, remote, zero setup. |
@@ -105,7 +105,7 @@ modules/substack/     → Substack feature: service, DTOs, errors, domino.d.ts (
 mcp/                  → server.ts (createMcpServer), stdio.ts, http.ts (stateless transport), tools.ts
 ingest.ts             → Shared router: service registry + ingest(url, opts?) — used by API, CLI, MCP
 cli.ts                → CLI entry: citty binary, `mdingest <url>` + `mdingest mcp` subcommand
-worker.ts             → Worker entrypoint: /v1/* → API + rate limit; else → ASSETS + negotiation
+worker.ts             → Worker entrypoint: server card → ASSETS; other /v1/* → API + rate limit; else → ASSETS + negotiation
 ```
 
 **The separation rule:**
@@ -261,7 +261,7 @@ The prefix is matched literally in `src/worker.ts` and dispatched in `src/http/a
 ### Rate limiting
 
 Native `[[ratelimits]]` binding (`env.RATE_LIMITER`) — 30 requests per 60s per client IP
-(`cf-connecting-ip`) across `/v1/*` paths. Enforced in `src/worker.ts` before dispatch.
+(`cf-connecting-ip`) across `/v1/*` API paths. Enforced in `src/worker.ts` before dispatch. The public Server Card is cacheable static metadata and is not rate-limited.
 Counters are per-Cloudflare-location and eventually consistent (platform behavior —
 protection, not accounting). On limit: 429 `{ code: "RATE_LIMITED", details: { retryAfter: 60 }, traceId }`.
 
@@ -286,7 +286,7 @@ web/
     .well-known/
       ai-catalog.json    AI Catalog — domain-level discovery of agent capabilities (MCP, A2A)
       api-catalog        RFC 9727 API Catalog — linkset+json pointing to service-desc, sitemap, llms.txt
-      mcp/server-card.json  MCP Server Card — pre-connection metadata for MCP clients (serverInfo + transport + capabilities)
+      mcp/server-card.json  Legacy mirror of the SEP-2127 MCP Server Card (canonical: /v1/mcp/server-card)
   src/
     components/
       CodeBlock.astro    Terminal-style code block with copy button (currently unused)
@@ -410,7 +410,7 @@ Additional LLM visibility features:
 - Freshness signal: "Last updated: 2026-08-29" in footer
 - `@astrojs/sitemap` generates `sitemap-index.xml` + `sitemap-0.xml` at build time
 - `.well-known/ai-catalog.json` — AI Catalog for domain-level agent discovery (links to MCP Server Card)
-- `.well-known/mcp/server-card.json` — MCP Server Card for pre-connection MCP client discovery (`serverInfo.name` + `transport` + `capabilities`)
+- `/v1/mcp/server-card` — SEP-2127 MCP Server Card for pre-connection discovery (`name` + `version` + `remotes`); `.well-known/mcp/server-card.json` is a legacy mirror
 - `.well-known/api-catalog` — RFC 9727 API Catalog served as `application/linkset+json` (linkset pointing to service-desc, sitemap, llms.txt). Extensionless file — `serveSite()` overrides the Content-Type. Advertised via `Link: </.well-known/api-catalog>; rel="api-catalog"` header on all HTML pages.
 
 **Anti-patterns refused** (no evidence they work): `<meta name="ai-content-url">`, `ai.txt`, HTML comments for AI, AI toggle buttons, User-Agent sniffing (cloaking), JSON-LD for LLM visibility.
@@ -543,12 +543,12 @@ On Workers the defaults apply (`process.env` is absent); env override still work
 | CLI (`src/cli.ts`)                                      | Runtime-verified | `bun run src/cli.ts <url>` → markdown to stdout; `--json` for `{metadata, markdown}`; `--provider` override                                                                                                                                                                                                                                                                                                                                    |
 | MCP server (stdio) (`src/cli.ts mcp`)                   | Runtime-verified | `bun run src/cli.ts mcp` → stdio JSON-RPC; two tools: `ingest_article` (auto-detect, markdown default, `json: true` for structured) + `list_providers` (discover sources + example URLs)                                                                                                                                                                                                                                                       |
 | MCP server (HTTP) (`src/mcp/http.ts`)                   | Runtime-verified | `POST /v1/mcp` → stateless Streamable HTTP transport (fresh transport per request, no session IDs); `initialize` handshake; `tools/list` returns both tools; `ingest_article` with real URL → markdown text, `isError: false`; bad URL → `isError: true` with `[CODE] message`                                                                                                                                      |
-| Rate limiting (`[[ratelimits]]` binding)                 | Runtime-verified | Native binding, 30 req/60s per `cf-connecting-ip` on `/v1/*`; overflow returns 429 `{ code: "RATE_LIMITED", details: { retryAfter: 60 }, traceId }`; per-location, eventually consistent (platform semantics)                                                                                                                                                                                                                           |
+| Rate limiting (`[[ratelimits]]` binding)                 | Runtime-verified | Native binding, 30 req/60s per `cf-connecting-ip` on `/v1/*` API paths; overflow returns 429 `{ code: "RATE_LIMITED", details: { retryAfter: 60 }, traceId }`; per-location, eventually consistent (platform semantics)                                                                                                                                                                                                                           |
 | LLM visibility (`src/http/llm-visibility.ts`)           | Runtime-verified | `curl /index.md` → 200 `text/markdown`; `curl -H "Accept: text/markdown" /` → markdown (content negotiation); `curl -H "Accept: text/html" /` → HTML; q-value test passes; `Link` + `Vary: Accept` headers on all pages; 406 for `Accept: application/json` on web pages; `.well-known/` paths skip negotiation (404 not 406); `robots.txt` + `llms.txt` + `llms-full.txt` + sitemap all served                                                |
-| Agent discovery (`.well-known/`)                        | Runtime-verified | `curl /.well-known/mcp/server-card.json` → 200 `application/json` (MCP Server Card with serverInfo.name + transport + capabilities); `curl /.well-known/ai-catalog.json` → 200 `application/json` (AI Catalog with MCP entry); `curl /.well-known/api-catalog` → 200 `application/linkset+json` (RFC 9727 linkset); `Link: </.well-known/api-catalog>; rel="api-catalog"` header on all HTML pages; isitagentready.com scan: Agent-Readable L3 |
+| Agent discovery (`.well-known/`)                        | Runtime-verified | `curl /v1/mcp/server-card` → 200 `application/mcp-server-card+json` (SEP-2127 card); `curl /.well-known/ai-catalog.json` → 200 `application/ai-catalog+json` (AI Catalog with MCP entry); `curl /.well-known/api-catalog` → 200 `application/linkset+json` (RFC 9727 linkset); `Link: </.well-known/api-catalog>; rel="api-catalog"` header on all HTML pages; isitagentready.com scan: Agent-Readable L3 |
 
 HTTP API runs on Cloudflare Workers — no container, no framework. `src/worker.ts`
-routes `/v1/*` to `src/http/api.ts` (rate-limited via the `[[ratelimits]]` binding)
+routes `/v1/*` to `src/http/api.ts` (rate-limited via the `[[ratelimits]]` binding, except the cacheable Server Card)
 and everything else to `src/http/llm-visibility.ts`, which serves the Astro build
 (`web/dist/`) through the `ASSETS` binding with content negotiation.
 
@@ -563,7 +563,7 @@ History: the API used to run in a Docker container behind a proxy Worker (NestJS
 | `observability.enabled`    | `true`            | Worker observability (logs, metrics)                             |
 | `assets.directory`         | `./web/dist`      | Static Astro build served via the `ASSETS` binding               |
 | `assets.run_worker_first`  | `true`            | Every request enters `fetch` (needed for Accept negotiation)     |
-| `ratelimits`               | 30 req / 60s      | Native rate limiting on `/v1/*`, keyed by `cf-connecting-ip`     |
+| `ratelimits`               | 30 req / 60s      | Native rate limiting on `/v1/*` API paths, keyed by `cf-connecting-ip` |
 
 Deploy: `bun run deploy` (builds `web/dist`, then `wrangler deploy` uploads worker + assets).
 
