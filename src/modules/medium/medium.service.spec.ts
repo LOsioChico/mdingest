@@ -94,6 +94,20 @@ describe("MediumService.convert", () => {
       expect(coverIdx).toBeGreaterThan(h1Idx);
     });
 
+    it.each([
+      ["a fenced example", "  ~~~~md\n~~~\n```\n~~~~text\n# Example\n  ~~~~~  "],
+      ["a numbered list with code", "1. ~~~sh\n   echo demo\n   ~~~"],
+      ["inline code", "```git status```"],
+    ])("places the cover under the real H1 following %s", async (_, example) => {
+      const heading = `${example}\n\n# Test Article`;
+      const download = SAMPLE_DOWNLOAD_MD.replace("# Test Article", heading);
+      const service = makeService(download, SAMPLE_ARTICLE_DATA);
+      const result = await service.convert("https://medium.com/@user/test-article");
+
+      const cover = `![Post cover image](${SAMPLE_ARTICLE_DATA.metadata.postImage})`;
+      expect(result.markdown).toContain(`${heading}\n\n${cover}\n\nSome body text here.`);
+    });
+
     it("returns metadata with provider=medium", async () => {
       const service = makeService(SAMPLE_DOWNLOAD_MD, SAMPLE_ARTICLE_DATA);
       const result = await service.convert("https://medium.com/@user/test-article");

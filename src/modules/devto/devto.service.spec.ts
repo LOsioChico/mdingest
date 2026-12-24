@@ -118,6 +118,21 @@ describe("DevtoService.convert", () => {
       );
     });
 
+    it.each([
+      ["shell comments", "```bash\n# Primary: dedicated CLI\nrun-task\n```"],
+      ["an unclosed fence", "Intro\n\n~~~python\n# Load data\nload()"],
+      [
+        "code after a fenced list item",
+        "- ```sh\n  echo demo\n  ```\n\n```\n# Run\nrun-task\n```",
+      ],
+    ])("preserves %s when the article has no H1", async (_, body) => {
+      const service = makeService({ ...SAMPLE_ARTICLE, body_markdown: body });
+      const result = await service.convert(TEST_URL);
+
+      expect(result.markdown).toContain(`\n---\n\n${body}\n`);
+      expect(result.markdown).not.toContain("![Cover image]");
+    });
+
     it("does not inject cover image when null", async () => {
       const noCoverArticle = { ...SAMPLE_ARTICLE, cover_image: null };
       const service = makeService(noCoverArticle);
