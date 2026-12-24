@@ -12,6 +12,7 @@ import type {
   Provider,
 } from "../../common/types/provider.interface.ts";
 import { formatZodIssues } from "../../common/errors/ingest-error.ts";
+import { insertCoverAfterH1 } from "../../common/markdown/insert-cover-after-h1.ts";
 import { isValidMediumUrl } from "./medium.dto.ts";
 import {
   FreediumUnavailableError,
@@ -217,7 +218,7 @@ export class MediumService implements Provider {
     coverImage: string | undefined,
   ): string {
     // Replace <picture>...</picture> blocks with markdown image syntax
-    let result = markdownBody.replace(
+    const result = markdownBody.replace(
       /<picture>\s*<source[^>]*>\s*<source[^>]*>\s*<img[^>]*src="([^"]+)"[^>]*alt="([^"]*)"[^>]*\/>\s*<\/picture>/g,
       (_, src: string, alt: string) => {
         const fullSrc = src.startsWith("/")
@@ -228,21 +229,7 @@ export class MediumService implements Provider {
       },
     );
 
-    // Inject cover image after H1 (cover is not in the body)
-    if (coverImage) {
-      const h1Match = result.match(/^(# .+)$/m);
-      if (h1Match?.index !== undefined) {
-        const insertPos = h1Match.index + h1Match[0].length;
-        result =
-          result.slice(0, insertPos) +
-          "\n\n![Post cover image](" +
-          coverImage +
-          ")" +
-          result.slice(insertPos);
-      }
-    }
-
-    return result;
+    return insertCoverAfterH1(result, coverImage, "Post cover image");
   }
 
   // --- Cache parsing ---

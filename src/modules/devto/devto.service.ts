@@ -10,6 +10,7 @@ import type {
   Provider,
 } from "../../common/types/provider.interface.ts";
 import { formatZodIssues } from "../../common/errors/ingest-error.ts";
+import { insertCoverAfterH1 } from "../../common/markdown/insert-cover-after-h1.ts";
 import {
   isValidDevtoUrl,
   DevtoArticleResponseSchema,
@@ -60,7 +61,11 @@ export class DevtoService implements Provider {
     const body = this.stripDevtoFrontmatter(article.body_markdown);
     const cleanBody = this.transformLiquidTags(body);
     const metadata = this.buildMetadata(article, url);
-    const bodyWithCover = this.injectCoverImage(cleanBody, article.cover_image);
+    const bodyWithCover = insertCoverAfterH1(
+      cleanBody,
+      article.cover_image,
+      "Cover image",
+    );
     const fullMarkdown = `${buildFrontmatter(metadata)}\n\n${bodyWithCover}\n`;
 
     this.cache.set(url, fullMarkdown);
@@ -271,21 +276,6 @@ export class DevtoService implements Provider {
       );
     }
     return parsed.data;
-  }
-
-  /**
-   * Inject cover image after the first H1 heading.
-   * The cover is not part of body_markdown — it's a separate API field.
-   */
-  private injectCoverImage(
-    body: string,
-    coverImage: string | null | undefined,
-  ): string {
-    if (!coverImage) return body;
-    const h1Match = body.match(/^# .+$/m);
-    if (h1Match?.index === undefined) return body;
-    const insertPos = h1Match.index + h1Match[0].length;
-    return `${body.slice(0, insertPos)}\n\n![Cover image](${coverImage})${body.slice(insertPos)}`;
   }
 
   // --- Cache parsing ---
