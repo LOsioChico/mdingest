@@ -9,6 +9,8 @@ API that ingests blog/article/newsletter pages to clean Markdown for LLM consump
 Supports **Medium** (via [Freedium](https://codeberg.org/Freedium-cfd/web)), **Dev.to** (Forem API), and **Substack** (free posts via public API + HTML→Markdown).
 Four entry points: **HTTP API**, **CLI**, **MCP server (stdio)**, and **MCP server (HTTP)** — all sharing the same ingestion logic.
 
+[Try mdingest in your browser](https://luisosio.dev/?utm_source=github&utm_medium=referral&utm_campaign=portfolio&utm_content=mdingest#mdingest-demo). Choose a sample article or paste a link to preview the Markdown.
+
 ## Quick start
 
 ```bash
